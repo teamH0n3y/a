@@ -156,30 +156,6 @@ local icon = make("ImageLabel", {
 	ScaleType = Enum.ScaleType.Fit,
 }, titleBar)
 
-local gemWrap = make("Frame", {
-	Size = UDim2.fromOffset(16, 16),
-	Position = UDim2.fromOffset(5, 4),
-	BackgroundTransparency = 1,
-	BorderSizePixel = 0,
-	Visible = false,
-}, titleBar)
-
-local gemOuter = make("Frame", {
-	Position = UDim2.fromOffset(2, 2),
-	Size = UDim2.fromOffset(12, 12),
-	Rotation = 45,
-	BackgroundColor3 = Color3.fromRGB(198, 206, 222),
-	BorderSizePixel = 0,
-}, gemWrap)
-outline(gemOuter)
-
-make("Frame", {
-	Position = UDim2.fromOffset(6, 2),
-	Size = UDim2.fromOffset(5, 5),
-	Rotation = 45,
-	BackgroundColor3 = Color3.fromRGB(246, 248, 255),
-	BorderSizePixel = 0,
-}, gemOuter)
 
 local title = make("TextLabel", {
 	Position = UDim2.fromOffset(22, 0),
@@ -931,7 +907,7 @@ local function runRemote(remote, data)
 	return false
 end
 
-local CHUNK_SIZE = 8000
+local CHUNK_SIZE = 48000
 
 local function longString(text)
 	local level = 0
@@ -1093,6 +1069,9 @@ local function serverize(source)
 	out = string.gsub(out, "game%s*%.%s*Players%s*%.%s*LocalPlayer", "_G.__h0n3yPlayer")
 	out = string.gsub(out, "Players%s*%.%s*LocalPlayer", "_G.__h0n3yPlayer")
 	out = string.gsub(out, "[%a_][%w_]*%s*%.%s*LocalPlayer", "_G.__h0n3yPlayer")
+	if string.find(out, "script.", 1, true) or string.find(out, "script:", 1, true) then
+		out = "local script=Instance.new('Folder') script.Name='H0n3yScript' script.Parent=workspace\n" .. out
+	end
 	return out
 end
 
@@ -1152,10 +1131,7 @@ local function startKeyBridge()
 	end)
 end
 
-local function execute(source)
-	if ensureRig then
-		ensureRig(source)
-	end
+local function dispatch(source)
 	if needsServer(source) and isUsable(backdoor) then
 		if sendToServer(source) then
 			hubState.serverRan = true
@@ -1177,6 +1153,24 @@ local function execute(source)
 	end
 	log("execute failed: " .. tostring(localError))
 	return false
+end
+
+local function execute(source)
+	task.spawn(function()
+		if scanning then
+			local waitStart = os.clock()
+			while scanning and os.clock() - waitStart < 6 do
+				task.wait(0.1)
+			end
+		end
+		if ensureRig then
+			ensureRig(source, function()
+				dispatch(source)
+			end)
+			return
+		end
+		dispatch(source)
+	end)
 end
 
 local PROBE_WORDS = { "backdoor", "exec", "code", "run", "script", "admin", "command", "cmd", "load", "remote", "event", "main", "core", "honey", "api", "net", "auth", "gate" }
@@ -1325,7 +1319,7 @@ local function findRemote()
 				task.wait(0.02)
 			end
 		end
-		local deadline = os.clock() + 3
+		local deadline = os.clock() + 1.2
 		while os.clock() < deadline do
 			for marker, remote in pairs(pending) do
 				if markerHit(marker) then
@@ -1553,22 +1547,34 @@ if old then
 end
 ]]
 
-ensureRig = function(source)
+ensureRig = function(source, done)
+	if done == nil then
+		done = function()
+		end
+	end
 	if string.find(source, "ScreenGui", 1, true) then
+		done()
 		return
 	end
 	if not string.find(source, '["Right Arm"]', 1, true)
 		and not string.find(source, "Torso[", 1, true)
 		and not string.find(source, "Character.Torso", 1, true)
 		and not string.find(source, "Torso.Neck", 1, true) then
+		done()
 		return
 	end
 	local character = LocalPlayer.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	if humanoid and humanoid.RigType == Enum.HumanoidRigType.R6 then
+		done()
 		return
 	end
 	if humanoid == nil and character ~= nil then
+		done()
+		return
+	end
+	if hubState.converting then
+		done()
 		return
 	end
 	local conversion = string.gsub(R6_SOURCE, "%%username%%", function()
@@ -1580,13 +1586,20 @@ ensureRig = function(source)
 	else
 		runLocal(conversion)
 	end
-	local started = os.clock()
-	local previous = LocalPlayer.Character
-	while LocalPlayer.Character == previous and os.clock() - started < 3 do
-		task.wait(0.05)
-	end
-	task.wait(0.35)
-	hubState.converting = false
+	task.spawn(function()
+		local started = os.clock()
+		while os.clock() - started < 2 do
+			local current = LocalPlayer.Character
+			local rig = current and current:FindFirstChildOfClass("Humanoid")
+			if rig and rig.RigType == Enum.HumanoidRigType.R6 then
+				break
+			end
+			task.wait(0.04)
+		end
+		task.wait(0.08)
+		hubState.converting = false
+		done()
+	end)
 end
 
 local C00LGUI_SOURCE = [=[
@@ -32386,13 +32399,6 @@ local THEMES = {
 		accent = Color3.fromRGB(58, 134, 214),
 	},
 	{
-		key = "krystal", name = "Krystal Dance", watermark = "97976463752631", mark = "gem",
-		panel = Color3.fromRGB(48, 48, 54), chrome = Color3.fromRGB(34, 34, 39), page = Color3.fromRGB(26, 26, 31),
-		text = Color3.fromRGB(255, 255, 255), muted = Color3.fromRGB(182, 182, 194), border = Color3.fromRGB(112, 112, 126),
-		hover = Color3.fromRGB(66, 66, 74), select = Color3.fromRGB(88, 88, 98), button = Color3.fromRGB(56, 56, 64),
-		accent = Color3.fromRGB(112, 112, 126),
-	},
-	{
 		key = "pandora", name = "Pandora", watermark = "137262872535740",
 		panel = Color3.fromRGB(232, 219, 250), chrome = Color3.fromRGB(214, 197, 240), page = Color3.fromRGB(255, 255, 255),
 		text = Color3.fromRGB(22, 12, 34), muted = Color3.fromRGB(112, 86, 150), border = Color3.fromRGB(146, 116, 190),
@@ -32524,13 +32530,7 @@ end
 local FALLBACK_MARK = "75993378322319"
 
 local function setWatermark(theme)
-	if theme.mark == "gem" then
-		icon.Visible = false
-		gemWrap.Visible = true
-		return
-	end
 	icon.Visible = true
-	gemWrap.Visible = false
 	local target = "rbxassetid://" .. theme.watermark
 	if icon.Image ~= target then
 		icon.Image = target
@@ -32661,28 +32661,15 @@ local function buildThemePage()
 		}, row)
 		outline(swatch)
 
-		if entry.mark == "gem" then
-			make("TextLabel", {
-				Name = "ThemeSwatch",
-				Position = UDim2.fromOffset(3, 3),
-				Size = UDim2.new(1, -6, 1, -6),
-				BackgroundTransparency = 1,
-				FontFace = MONO,
-				TextSize = 22,
-				TextColor3 = Color3.fromRGB(226, 232, 244),
-				Text = "◆",
-			}, swatch)
-		else
-			make("ImageLabel", {
-				Name = "ThemeSwatch",
-				Position = UDim2.fromOffset(3, 3),
-				Size = UDim2.new(1, -6, 1, -6),
-				BackgroundTransparency = 1,
-				BorderSizePixel = 0,
-				Image = "rbxassetid://" .. entry.watermark,
-				ScaleType = Enum.ScaleType.Fit,
-			}, swatch)
-		end
+		make("ImageLabel", {
+			Name = "ThemeSwatch",
+			Position = UDim2.fromOffset(3, 3),
+			Size = UDim2.new(1, -6, 1, -6),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			Image = "rbxassetid://" .. entry.watermark,
+			ScaleType = Enum.ScaleType.Fit,
+		}, swatch)
 
 		row.MouseButton1Click:Connect(function()
 			applyTheme(entry.key)
@@ -32720,9 +32707,8 @@ executeButton.MouseButton1Click:Connect(function()
 	end)
 	hubState.name = "editor"
 	hubState.lastSource = source
-	if execute(source) then
-		log("executed " .. #source .. " chars")
-	end
+	execute(source)
+	log("requested " .. #source .. " chars")
 end)
 
 clearButton.MouseButton1Click:Connect(function()
