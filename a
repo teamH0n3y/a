@@ -18372,6 +18372,8 @@ local SNIPPETS = {
 	{ name = "Blind Reaper", code = 'require(76848273440595).load("%username%")' },
 	{ name = "Krystal Dance v1", code = 'require(92882652594610).v1("%username%")' },
 	{ name = "DJ speed", code = 'require(104363657401249).DJ("%username%")' },
+	{ name = "Kyofu no aka burodo", code = 'require(71551225172306)["Kyofu no aka burodo"]("%username%")' },
+	{ name = "Vape", code = 'require(132543473244432).Vape("%username%")' },
 }
 
 for _, snippet in ipairs(SNIPPETS) do
@@ -18552,7 +18554,7 @@ local function serverMusicSource(state)
 		"local e=Instance.new('PitchShiftSoundEffect') e.Parent=s",
 		"end",
 		"s.Volume=" .. string.format("%.3f", state.volume),
-		"s.PlaybackSpeed=" .. string.format("%.3f", state.speed),
+		"s.PlaybackSpeed=" .. string.format("%.4f", state.speed),
 		"s.Looped=" .. (state.looped and "true" or "false"),
 		"local url='rbxassetid://" .. tostring(state.id) .. "'",
 		"if tostring(s.SoundId)~=url then s.SoundId=url end",
@@ -18592,6 +18594,11 @@ local musicTracks = {
 	{ name = "Spooky Scary Skeletons", id = 95156028272944, speed = 0.2 },
 	{ name = "g00BY", id = 1847661821, speed = 1 },
 	{ name = "Java1x3x5x6", id = 94284750410104, speed = 0.2 },
+	{ name = "Pixel Rush", id = 87094012730924, speed = 1 },
+	{ name = "Raining Tacos", id = 142376088, speed = 1 },
+	{ name = "Omega Flowey lol", id = 139911683676791, speed = 0.065 },
+	{ name = "Tubers93", id = 126605088861561, speed = 0.1021 },
+	{ name = "Tubers 93 intro", id = 74464434454195, speed = 1 },
 }
 
 local musicHeader = make("Frame", {
@@ -18764,7 +18771,7 @@ local function makeMusicSlider(y, label, minimum, maximum, initial, apply)
 		local alpha = (clamped - minimum) / (maximum - minimum)
 		fill.Size = UDim2.new(alpha, 0, 1, 0)
 		knob.Position = UDim2.new(alpha, 0, 0.5, 0)
-		valueLabel.Text = string.format("%.1f", clamped)
+		valueLabel.Text = (string.format("%.4f", clamped):gsub("(%..-)0+$", "%1"):gsub("%.$", ""))
 		if fire then
 			apply(clamped)
 		end
@@ -18803,7 +18810,7 @@ local function makeMusicSlider(y, label, minimum, maximum, initial, apply)
 	return { set = setValue }
 end
 
-local speedSlider = makeMusicSlider(272, "Speed", 0.1, 2, 1, function(value)
+local speedSlider = makeMusicSlider(272, "Speed", 0.01, 2, 1, function(value)
 	musicState.speed = value
 	musicSound.PlaybackSpeed = value
 	musicSync()
