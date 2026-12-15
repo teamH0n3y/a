@@ -18891,7 +18891,7 @@ local function resolveMusic(base, theme)
 	if base == Color3.fromRGB(30, 30, 30) then return theme.button end
 	if base == Color3.fromRGB(46, 46, 46) then return theme.hover end
 	if base == Color3.fromRGB(40, 40, 40) then return theme.select end
-	if base == Color3.fromRGB(52, 52, 52) then return theme.chrome end
+	if base == Color3.fromRGB(52, 52, 52) then return theme.groove end
 	if base == Color3.fromRGB(90, 90, 90) then return theme.muted end
 	if base == Color3.fromRGB(120, 120, 120) then return theme.muted end
 	if base == Color3.fromRGB(150, 150, 150) then return theme.muted end
@@ -19128,11 +19128,10 @@ local BACKDROP_TILE = 256
 local BACKDROP_SPEED = 16
 local backdropTargets = {
 	{ frame = main, name = "MainBackdrop" },
-	{ frame = musicPage, name = "MusicBackdrop" },
-	{ frame = themePage, name = "ThemeBackdrop" },
 }
 local backdropTweens = {}
 local backdropGeneration = {}
+local backdropSurfaces = { scanPage, editorBox, listBox, consoleBox }
 
 for _, target in ipairs(backdropTargets) do
 	target.frame.ClipsDescendants = true
@@ -19187,6 +19186,10 @@ local function startBackdropScroll(image, generation)
 end
 
 local function paintBackdrop(theme)
+	local surfaceFade = (theme.backdrop and (theme.backdropSurface or 0.35)) or 0
+	for _, surface in ipairs(backdropSurfaces) do
+		surface.BackgroundTransparency = surfaceFade
+	end
 	for _, target in ipairs(backdropTargets) do
 		local image = backdropImageFor(target)
 		local texture = theme.backdrop
@@ -19197,12 +19200,19 @@ local function paintBackdrop(theme)
 			if image.Image ~= asset then
 				image.Image = asset
 			end
-			image.ImageTransparency = theme.backdropFade or 0.4
+			image.ImageTransparency = theme.backdropFade or 0.3
 			image.Visible = true
 			if theme.backdropScroll then
 				startBackdropScroll(image, backdropGeneration[image])
 			else
 				image.Position = UDim2.new(0, 0, 0, 0)
+			end
+			if not image.IsLoaded then
+				task.delay(4, function()
+					if image.Parent and image.Image == asset and not image.IsLoaded then
+						log("backdrop not loading: " .. theme.name)
+					end
+				end)
 			end
 		else
 			image.Visible = false
@@ -19218,30 +19228,39 @@ local THEMES = {
 		panel = PANEL, chrome = CHROME, page = WHITE,
 		text = INK, muted = MUTED, border = BORDER,
 		hover = HOVER, select = SELECT, button = Color3.fromRGB(250, 250, 250),
-		accent = Color3.fromRGB(58, 134, 214),
+		accent = Color3.fromRGB(58, 134, 214), groove = BORDER,
 	},
 	{
 		key = "pandora", name = "Pandora", watermark = "137262872535740",
 		panel = Color3.fromRGB(232, 219, 250), chrome = Color3.fromRGB(214, 197, 240), page = Color3.fromRGB(230, 218, 250),
 		text = Color3.fromRGB(22, 12, 34), muted = Color3.fromRGB(112, 86, 150), border = Color3.fromRGB(146, 116, 190),
 		hover = Color3.fromRGB(203, 184, 235), select = Color3.fromRGB(221, 206, 246), button = Color3.fromRGB(242, 234, 253),
-		accent = Color3.fromRGB(146, 96, 214),
-		backdrop = "14046210529", backdropScroll = false, backdropFade = 0.35,
+		accent = Color3.fromRGB(146, 96, 214), groove = Color3.fromRGB(176, 150, 214),
+		backdrop = "14046210529", backdropScroll = false, backdropFade = 0.3, backdropSurface = 0.45,
 	},
 	{
 		key = "neptunian", name = "Neptunian V", watermark = "86680518582441",
 		panel = Color3.fromRGB(44, 26, 76), chrome = Color3.fromRGB(28, 14, 48), page = Color3.fromRGB(60, 38, 104),
 		text = Color3.fromRGB(238, 244, 255), muted = Color3.fromRGB(170, 198, 238), border = Color3.fromRGB(96, 168, 244),
 		hover = Color3.fromRGB(78, 52, 132), select = Color3.fromRGB(92, 64, 152), button = Color3.fromRGB(68, 44, 116),
-		accent = Color3.fromRGB(86, 184, 255),
-		backdrop = "1156226840", backdropScroll = true, backdropFade = 0.42,
+		accent = Color3.fromRGB(86, 184, 255), groove = Color3.fromRGB(62, 44, 100),
+		backdrop = "1156226840", backdropScroll = true, backdropFade = 0.12, backdropSurface = 0.4,
 	},
 	{
 		key = "c00lkidd", name = "c00lkidd", watermark = "158118263",
 		panel = Color3.fromRGB(30, 12, 12), chrome = Color3.fromRGB(24, 8, 8), page = Color3.fromRGB(44, 16, 16),
 		text = Color3.fromRGB(250, 236, 236), muted = Color3.fromRGB(200, 150, 150), border = Color3.fromRGB(168, 34, 30),
 		hover = Color3.fromRGB(62, 22, 22), select = Color3.fromRGB(74, 26, 26), button = Color3.fromRGB(56, 18, 18),
-		accent = Color3.fromRGB(226, 52, 36),
+		accent = Color3.fromRGB(226, 52, 36), groove = Color3.fromRGB(62, 22, 22),
+		backdrop = "74142537366468", backdropScroll = false, backdropFade = 0.25, backdropSurface = 0.4,
+	},
+	{
+		key = "remoteevent", name = "Remote Event", watermark = "75993378322319",
+		panel = Color3.fromRGB(22, 22, 22), chrome = Color3.fromRGB(12, 12, 12), page = Color3.fromRGB(32, 30, 29),
+		text = Color3.fromRGB(250, 250, 250), muted = Color3.fromRGB(168, 160, 152), border = Color3.fromRGB(255, 140, 40),
+		hover = Color3.fromRGB(52, 42, 32), select = Color3.fromRGB(70, 52, 32), button = Color3.fromRGB(38, 34, 30),
+		accent = Color3.fromRGB(255, 146, 42), groove = Color3.fromRGB(52, 42, 32),
+		backdrop = "95645916921645", backdropScroll = true, backdropFade = 0.22, backdropSurface = 0.4,
 	},
 }
 
