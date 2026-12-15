@@ -19123,104 +19123,105 @@ if not musicOk then
 	log("music page failed: " .. tostring(musicError))
 end
 
-local TweenService = game:GetService("TweenService")
-local BACKDROP_TILE = 256
-local BACKDROP_SPEED = 16
+local BACKDROP_TILE = 240
+local BACKDROP_SPEED = 20
+local BACKDROP_COLS = 3
+local BACKDROP_ROWS = 3
 local backdropTargets = {
 	{ frame = main, name = "MainBackdrop" },
+	{ frame = musicPage, name = "MusicBackdrop" },
+	{ frame = themePage, name = "ThemeBackdrop" },
 }
-local backdropTweens = {}
-local backdropGeneration = {}
 local backdropSurfaces = { scanPage, editorBox, listBox, consoleBox }
+local backdropContainers = {}
+local backdropOffset = 0
+local backdropScrolling = false
 
 for _, target in ipairs(backdropTargets) do
 	target.frame.ClipsDescendants = true
 end
 
-local function backdropImageFor(target)
-	local existing = target.frame:FindFirstChild(target.name)
-	if existing and existing:IsA("ImageLabel") then
-		return existing
+local function buildBackdrop(target)
+	local container = Instance.new("Frame")
+	container.Name = target.name
+	container.ZIndex = 0
+	container.BackgroundTransparency = 1
+	container.BorderSizePixel = 0
+	container.Size = UDim2.new(1, 0, 1, 0)
+	container.ClipsDescendants = true
+	container.Visible = false
+	for row = 0, BACKDROP_ROWS - 1 do
+		for col = 0, BACKDROP_COLS - 1 do
+			local tile = Instance.new("ImageLabel")
+			tile.Name = "Tile"
+			tile.BackgroundTransparency = 1
+			tile.BorderSizePixel = 0
+			tile.Position = UDim2.fromOffset(col * BACKDROP_TILE, row * BACKDROP_TILE)
+			tile.Size = UDim2.fromOffset(BACKDROP_TILE, BACKDROP_TILE)
+			tile.ScaleType = Enum.ScaleType.Stretch
+			tile.ImageTransparency = 1
+			tile.Parent = container
+		end
 	end
-	local image = Instance.new("ImageLabel")
-	image.Name = target.name
-	image.ZIndex = 0
-	image.BackgroundTransparency = 1
-	image.BorderSizePixel = 0
-	image.Size = UDim2.new(1, 0, 2, 0)
-	image.Position = UDim2.new(0, 0, 0, 0)
-	image.ScaleType = Enum.ScaleType.Tile
-	image.TileSize = UDim2.fromOffset(BACKDROP_TILE, BACKDROP_TILE)
-	image.ImageTransparency = 1
-	image.Visible = false
-	image.Parent = target.frame
-	return image
+	container.Parent = target.frame
+	backdropContainers[target.frame] = container
+	return container
 end
 
-local function stopBackdropScroll(image)
-	local tween = backdropTweens[image]
-	if tween then
-		backdropTweens[image] = nil
-		pcall(function()
-			tween:Cancel()
-		end)
-	end
-end
-
-local function startBackdropScroll(image, generation)
-	image.Position = UDim2.new(0, 0, 0, 0)
-	local tween = TweenService:Create(image, TweenInfo.new(BACKDROP_TILE / BACKDROP_SPEED, Enum.EasingStyle.Linear), {
-		Position = UDim2.new(0, 0, 0, -BACKDROP_TILE),
-	})
-	backdropTweens[image] = tween
-	tween.Completed:Connect(function(state)
-		if backdropGeneration[image] ~= generation or image.Parent == nil then
-			return
-		end
-		if state ~= Enum.PlaybackState.Completed then
-			return
-		end
-		startBackdropScroll(image, generation)
-	end)
-	tween:Play()
+for _, target in ipairs(backdropTargets) do
+	buildBackdrop(target)
 end
 
 local function paintBackdrop(theme)
-	local surfaceFade = (theme.backdrop and (theme.backdropSurface or 0.35)) or 0
+	local surfaceFade = (theme.backdrop and (theme.backdropSurface or 0.4)) or 0
 	for _, surface in ipairs(backdropSurfaces) do
 		surface.BackgroundTransparency = surfaceFade
 	end
+	local asset = nil
+	if theme.backdrop then
+		asset = "rbxassetid://" .. theme.backdrop
+	end
+	backdropScrolling = asset ~= nil and theme.backdropScroll == true
+	backdropOffset = 0
 	for _, target in ipairs(backdropTargets) do
-		local image = backdropImageFor(target)
-		local texture = theme.backdrop
-		stopBackdropScroll(image)
-		backdropGeneration[image] = (backdropGeneration[image] or 0) + 1
-		if texture then
-			local asset = "rbxassetid://" .. texture
-			if image.Image ~= asset then
-				image.Image = asset
-			end
-			image.ImageTransparency = theme.backdropFade or 0.3
-			image.Visible = true
-			if theme.backdropScroll then
-				startBackdropScroll(image, backdropGeneration[image])
-			else
-				image.Position = UDim2.new(0, 0, 0, 0)
-			end
-			if not image.IsLoaded then
-				task.delay(4, function()
-					if image.Parent and image.Image == asset and not image.IsLoaded then
-						log("backdrop not loading: " .. theme.name)
+		local container = backdropContainers[target.frame]
+		container.Visible = asset ~= nil
+		container.Position = UDim2.new(0, 0, 0, 0)
+		for _, tile in ipairs(container:GetChildren()) do
+			if tile:IsA("ImageLabel") then
+				if asset then
+					if tile.Image ~= asset then
+						tile.Image = asset
 					end
-				end)
+					tile.ImageTransparency = theme.backdropFade or 0.25
+				else
+					tile.Image = ""
+					tile.ImageTransparency = 1
+				end
 			end
-		else
-			image.Visible = false
-			image.ImageTransparency = 1
-			image.Position = UDim2.new(0, 0, 0, 0)
+		end
+	end
+	if asset then
+		local sample = backdropContainers[main].Tile
+		if not sample.IsLoaded then
+			task.delay(4, function()
+				if sample.Parent and sample.Image == asset and not sample.IsLoaded then
+					log("backdrop not loading: " .. theme.name)
+				end
+			end)
 		end
 	end
 end
+
+RunService.Heartbeat:Connect(function(delta)
+	if not backdropScrolling then
+		return
+	end
+	backdropOffset = (backdropOffset + delta * BACKDROP_SPEED) % BACKDROP_TILE
+	for _, container in pairs(backdropContainers) do
+		container.Position = UDim2.new(0, 0, 0, -backdropOffset)
+	end
+end)
 
 local THEMES = {
 	{
@@ -19236,7 +19237,7 @@ local THEMES = {
 		text = Color3.fromRGB(22, 12, 34), muted = Color3.fromRGB(112, 86, 150), border = Color3.fromRGB(146, 116, 190),
 		hover = Color3.fromRGB(203, 184, 235), select = Color3.fromRGB(221, 206, 246), button = Color3.fromRGB(242, 234, 253),
 		accent = Color3.fromRGB(146, 96, 214), groove = Color3.fromRGB(176, 150, 214),
-		backdrop = "14046210529", backdropScroll = false, backdropFade = 0.3, backdropSurface = 0.45,
+		backdrop = "14046210529", backdropScroll = false, backdropFade = 0.28, backdropSurface = 0.5,
 	},
 	{
 		key = "neptunian", name = "Neptunian V", watermark = "86680518582441",
@@ -19244,7 +19245,7 @@ local THEMES = {
 		text = Color3.fromRGB(238, 244, 255), muted = Color3.fromRGB(170, 198, 238), border = Color3.fromRGB(96, 168, 244),
 		hover = Color3.fromRGB(78, 52, 132), select = Color3.fromRGB(92, 64, 152), button = Color3.fromRGB(68, 44, 116),
 		accent = Color3.fromRGB(86, 184, 255), groove = Color3.fromRGB(62, 44, 100),
-		backdrop = "1156226840", backdropScroll = true, backdropFade = 0.12, backdropSurface = 0.4,
+		backdrop = "1156226840", backdropScroll = true, backdropFade = 0.1, backdropSurface = 0.45,
 	},
 	{
 		key = "c00lkidd", name = "c00lkidd", watermark = "158118263",
@@ -19252,15 +19253,15 @@ local THEMES = {
 		text = Color3.fromRGB(250, 236, 236), muted = Color3.fromRGB(200, 150, 150), border = Color3.fromRGB(168, 34, 30),
 		hover = Color3.fromRGB(62, 22, 22), select = Color3.fromRGB(74, 26, 26), button = Color3.fromRGB(56, 18, 18),
 		accent = Color3.fromRGB(226, 52, 36), groove = Color3.fromRGB(62, 22, 22),
-		backdrop = "74142537366468", backdropScroll = false, backdropFade = 0.25, backdropSurface = 0.4,
+		backdrop = "74142537366468", backdropScroll = false, backdropFade = 0.2, backdropSurface = 0.45,
 	},
 	{
-		key = "remoteevent", name = "Remote Event", watermark = "75993378322319",
+		key = "remoteevent", name = "Remote Event", watermark = "95645916921645",
 		panel = Color3.fromRGB(22, 22, 22), chrome = Color3.fromRGB(12, 12, 12), page = Color3.fromRGB(32, 30, 29),
 		text = Color3.fromRGB(250, 250, 250), muted = Color3.fromRGB(168, 160, 152), border = Color3.fromRGB(255, 140, 40),
 		hover = Color3.fromRGB(52, 42, 32), select = Color3.fromRGB(70, 52, 32), button = Color3.fromRGB(38, 34, 30),
 		accent = Color3.fromRGB(255, 146, 42), groove = Color3.fromRGB(52, 42, 32),
-		backdrop = "95645916921645", backdropScroll = true, backdropFade = 0.22, backdropSurface = 0.4,
+		backdrop = "95645916921645", backdropScroll = true, backdropFade = 0.18, backdropSurface = 0.45,
 	},
 }
 
