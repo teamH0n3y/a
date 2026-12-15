@@ -20,6 +20,8 @@ local HOVER = Color3.fromRGB(222, 222, 222)
 local SELECT = Color3.fromRGB(232, 232, 232)
 local DANGER = Color3.fromRGB(196, 43, 28)
 
+local themeAttach = nil
+
 local PALETTE = {
 	panel = PANEL,
 	chrome = CHROME,
@@ -101,6 +103,9 @@ local function outline(target)
 	stroke.Color = BORDER
 	stroke.Thickness = 1
 	stroke.Parent = target
+	if themeAttach then
+		themeAttach(stroke)
+	end
 	return stroke
 end
 
@@ -110,6 +115,9 @@ local function make(class, props, parent)
 		object[key] = value
 	end
 	object.Parent = parent
+	if themeAttach then
+		themeAttach(object)
+	end
 	return object
 end
 
@@ -18388,7 +18396,10 @@ for _, snippet in ipairs(SNIPPETS) do
 	row.MouseButton1Click:Connect(function()
 		hubState.name = snippet.name
 		hubState.lastSource = nil
-		fullLines = splitLines(snippet.code)
+		local code = string.gsub(snippet.code, "%%username%%", function()
+			return LocalPlayer.Name
+		end)
+		fullLines = splitLines(code)
 		topLine = 1
 		renderWindow()
 		log("loaded " .. snippet.name .. " (" .. #fullLines .. " lines)")
@@ -18880,7 +18891,7 @@ local function resolveMusic(base, theme)
 	if base == Color3.fromRGB(30, 30, 30) then return theme.button end
 	if base == Color3.fromRGB(46, 46, 46) then return theme.hover end
 	if base == Color3.fromRGB(40, 40, 40) then return theme.select end
-	if base == Color3.fromRGB(52, 52, 52) then return theme.border end
+	if base == Color3.fromRGB(52, 52, 52) then return theme.chrome end
 	if base == Color3.fromRGB(90, 90, 90) then return theme.muted end
 	if base == Color3.fromRGB(120, 120, 120) then return theme.muted end
 	if base == Color3.fromRGB(150, 150, 150) then return theme.muted end
@@ -19112,6 +19123,95 @@ if not musicOk then
 	log("music page failed: " .. tostring(musicError))
 end
 
+local TweenService = game:GetService("TweenService")
+local BACKDROP_TILE = 256
+local BACKDROP_SPEED = 16
+local backdropTargets = {
+	{ frame = main, name = "MainBackdrop" },
+	{ frame = musicPage, name = "MusicBackdrop" },
+	{ frame = themePage, name = "ThemeBackdrop" },
+}
+local backdropTweens = {}
+local backdropGeneration = {}
+
+for _, target in ipairs(backdropTargets) do
+	target.frame.ClipsDescendants = true
+end
+
+local function backdropImageFor(target)
+	local existing = target.frame:FindFirstChild(target.name)
+	if existing and existing:IsA("ImageLabel") then
+		return existing
+	end
+	local image = Instance.new("ImageLabel")
+	image.Name = target.name
+	image.ZIndex = 0
+	image.BackgroundTransparency = 1
+	image.BorderSizePixel = 0
+	image.Size = UDim2.new(1, 0, 2, 0)
+	image.Position = UDim2.new(0, 0, 0, 0)
+	image.ScaleType = Enum.ScaleType.Tile
+	image.TileSize = UDim2.fromOffset(BACKDROP_TILE, BACKDROP_TILE)
+	image.ImageTransparency = 1
+	image.Visible = false
+	image.Parent = target.frame
+	return image
+end
+
+local function stopBackdropScroll(image)
+	local tween = backdropTweens[image]
+	if tween then
+		backdropTweens[image] = nil
+		pcall(function()
+			tween:Cancel()
+		end)
+	end
+end
+
+local function startBackdropScroll(image, generation)
+	image.Position = UDim2.new(0, 0, 0, 0)
+	local tween = TweenService:Create(image, TweenInfo.new(BACKDROP_TILE / BACKDROP_SPEED, Enum.EasingStyle.Linear), {
+		Position = UDim2.new(0, 0, 0, -BACKDROP_TILE),
+	})
+	backdropTweens[image] = tween
+	tween.Completed:Connect(function(state)
+		if backdropGeneration[image] ~= generation or image.Parent == nil then
+			return
+		end
+		if state ~= Enum.PlaybackState.Completed then
+			return
+		end
+		startBackdropScroll(image, generation)
+	end)
+	tween:Play()
+end
+
+local function paintBackdrop(theme)
+	for _, target in ipairs(backdropTargets) do
+		local image = backdropImageFor(target)
+		local texture = theme.backdrop
+		stopBackdropScroll(image)
+		backdropGeneration[image] = (backdropGeneration[image] or 0) + 1
+		if texture then
+			local asset = "rbxassetid://" .. texture
+			if image.Image ~= asset then
+				image.Image = asset
+			end
+			image.ImageTransparency = theme.backdropFade or 0.4
+			image.Visible = true
+			if theme.backdropScroll then
+				startBackdropScroll(image, backdropGeneration[image])
+			else
+				image.Position = UDim2.new(0, 0, 0, 0)
+			end
+		else
+			image.Visible = false
+			image.ImageTransparency = 1
+			image.Position = UDim2.new(0, 0, 0, 0)
+		end
+	end
+end
+
 local THEMES = {
 	{
 		key = "default", name = "Default", watermark = "75993378322319",
@@ -19122,30 +19222,33 @@ local THEMES = {
 	},
 	{
 		key = "pandora", name = "Pandora", watermark = "137262872535740",
-		panel = Color3.fromRGB(232, 219, 250), chrome = Color3.fromRGB(214, 197, 240), page = Color3.fromRGB(255, 255, 255),
+		panel = Color3.fromRGB(232, 219, 250), chrome = Color3.fromRGB(214, 197, 240), page = Color3.fromRGB(230, 218, 250),
 		text = Color3.fromRGB(22, 12, 34), muted = Color3.fromRGB(112, 86, 150), border = Color3.fromRGB(146, 116, 190),
 		hover = Color3.fromRGB(203, 184, 235), select = Color3.fromRGB(221, 206, 246), button = Color3.fromRGB(242, 234, 253),
 		accent = Color3.fromRGB(146, 96, 214),
+		backdrop = "14046210529", backdropScroll = false, backdropFade = 0.35,
 	},
 	{
 		key = "neptunian", name = "Neptunian V", watermark = "86680518582441",
-		panel = Color3.fromRGB(44, 26, 72), chrome = Color3.fromRGB(28, 15, 48), page = Color3.fromRGB(38, 22, 62),
-		text = Color3.fromRGB(236, 244, 255), muted = Color3.fromRGB(160, 190, 232), border = Color3.fromRGB(88, 158, 236),
-		hover = Color3.fromRGB(62, 44, 104), select = Color3.fromRGB(74, 52, 120), button = Color3.fromRGB(52, 34, 84),
-		accent = Color3.fromRGB(74, 178, 255),
+		panel = Color3.fromRGB(44, 26, 76), chrome = Color3.fromRGB(28, 14, 48), page = Color3.fromRGB(60, 38, 104),
+		text = Color3.fromRGB(238, 244, 255), muted = Color3.fromRGB(170, 198, 238), border = Color3.fromRGB(96, 168, 244),
+		hover = Color3.fromRGB(78, 52, 132), select = Color3.fromRGB(92, 64, 152), button = Color3.fromRGB(68, 44, 116),
+		accent = Color3.fromRGB(86, 184, 255),
+		backdrop = "1156226840", backdropScroll = true, backdropFade = 0.42,
 	},
 	{
 		key = "c00lkidd", name = "c00lkidd", watermark = "158118263",
-		panel = Color3.fromRGB(26, 12, 12), chrome = Color3.fromRGB(40, 14, 14), page = Color3.fromRGB(22, 9, 9),
-		text = Color3.fromRGB(250, 236, 236), muted = Color3.fromRGB(190, 140, 140), border = Color3.fromRGB(132, 26, 26),
-		hover = Color3.fromRGB(62, 20, 20), select = Color3.fromRGB(78, 24, 24), button = Color3.fromRGB(44, 14, 14),
-		accent = Color3.fromRGB(196, 43, 28),
+		panel = Color3.fromRGB(30, 12, 12), chrome = Color3.fromRGB(24, 8, 8), page = Color3.fromRGB(44, 16, 16),
+		text = Color3.fromRGB(250, 236, 236), muted = Color3.fromRGB(200, 150, 150), border = Color3.fromRGB(168, 34, 30),
+		hover = Color3.fromRGB(62, 22, 22), select = Color3.fromRGB(74, 26, 26), button = Color3.fromRGB(56, 18, 18),
+		accent = Color3.fromRGB(226, 52, 36),
 	},
 }
 
 local themeRows = {}
 local themeOverlay = nil
-local themeTargets = nil
+local themeByObject = setmetatable({}, { __mode = "k" })
+local activeTheme = nil
 
 local function themeByName(key)
 	for _, entry in ipairs(THEMES) do
@@ -19183,31 +19286,59 @@ local function loadThemeKey()
 	return "default"
 end
 
-local function remapColor(color, kind, theme)
-	if kind == "background" then
-		if color == PANEL then return theme.panel end
-		if color == CHROME then return theme.chrome end
-		if color == WHITE then return theme.page end
-		if color == HOVER then return theme.hover end
-		if color == SELECT then return theme.select end
-		if color == BORDER then return theme.border end
-		if color == Color3.fromRGB(250, 250, 250) then return theme.button end
-		if color == Color3.fromRGB(236, 236, 236) then return theme.chrome end
-		if color == Color3.fromRGB(178, 178, 178) then return theme.muted end
-		if color == Color3.fromRGB(252, 252, 252) then return theme.button end
-		if color == Color3.fromRGB(228, 228, 228) then return theme.hover end
-	elseif kind == "text" then
-		if color == INK then return theme.text end
-		if color == MUTED then return theme.muted end
-	elseif kind == "stroke" then
-		if color == BORDER then return theme.border end
-	elseif kind == "gradient" then
-		if color == Color3.fromRGB(252, 252, 252) then return theme.button end
-		if color == Color3.fromRGB(228, 228, 228) then return theme.hover end
-		if color == Color3.fromRGB(250, 250, 250) then return theme.button end
-		if color == WHITE then return theme.button end
+local function colorKey(color)
+	return string.format("%d,%d,%d", math.floor(color.R * 255 + 0.5), math.floor(color.G * 255 + 0.5), math.floor(color.B * 255 + 0.5))
+end
+
+-- Slot tables are keyed by the literal colours this hub is built from, so a surface
+-- keeps its role across every theme switch instead of being re-derived from a colour
+-- that was already repainted by the previous theme.
+local BG_SLOTS = {
+	["240,240,240"] = "panel",
+	["234,234,234"] = "chrome",
+	["236,236,236"] = "chrome",
+	["255,255,255"] = "page",
+	["250,250,250"] = "button",
+	["252,252,252"] = "button",
+	["230,230,230"] = "button",
+	["228,228,228"] = "hover",
+	["222,222,222"] = "hover",
+	["232,232,232"] = "select",
+	["190,190,190"] = "muted",
+	["178,178,178"] = "muted",
+	["150,150,150"] = "border",
+	["12,12,12"] = "page",
+}
+local TEXT_SLOTS = {
+	["24,24,24"] = "text",
+	["110,110,110"] = "muted",
+}
+local STROKE_SLOTS = {
+	["150,150,150"] = "border",
+}
+local GRADIENT_SLOTS = {
+	["255,255,255"] = "button",
+	["252,252,252"] = "button",
+	["250,250,250"] = "button",
+	["228,228,228"] = "hover",
+}
+local SLOT_NAMES = { "panel", "chrome", "page", "button", "hover", "select", "border", "muted", "text" }
+
+local function themeSlot(map, color)
+	local key = colorKey(color)
+	local slot = map[key]
+	if slot then
+		return slot
 	end
-	return color
+	if activeTheme then
+		for _, name in ipairs(SLOT_NAMES) do
+			local value = activeTheme[name]
+			if value and colorKey(value) == key then
+				return name
+			end
+		end
+	end
+	return nil
 end
 
 local function isThemeSwatch(object)
@@ -19221,32 +19352,85 @@ local function isThemeSwatch(object)
 	return false
 end
 
-local function collectThemeTargets()
-	local records = {}
-	for _, object in ipairs(main:GetDescendants()) do
-		if not isThemeSwatch(object) then
-			local record = { object = object }
-			if object:IsA("GuiObject") then
-				record.background = object.BackgroundColor3
-			end
-			if object:IsA("TextLabel") or object:IsA("TextButton") or object:IsA("TextBox") then
-				record.text = object.TextColor3
-			end
-			if object:IsA("TextBox") then
-				record.placeholder = object.PlaceholderColor3
-			end
-			if object:IsA("UIStroke") then
-				record.stroke = object.Color
-			end
-			if object:IsA("UIGradient") then
-				record.gradient = object.Color
-			end
-			if record.background or record.text or record.placeholder or record.stroke or record.gradient then
-				table.insert(records, record)
-			end
+local function paintRecord(record, theme)
+	local object = record.object
+	if object.Parent == nil then
+		return
+	end
+	if record.bg and theme[record.bg] then
+		object.BackgroundColor3 = theme[record.bg]
+	end
+	if record.scrollbar and theme[record.scrollbar] then
+		object.ScrollBarImageColor3 = theme[record.scrollbar]
+	end
+	if record.text and theme[record.text] then
+		object.TextColor3 = theme[record.text]
+	end
+	if record.placeholder and theme[record.placeholder] then
+		object.PlaceholderColor3 = theme[record.placeholder]
+	end
+	if record.stroke and theme[record.stroke] then
+		object.Color = theme[record.stroke]
+	end
+	if record.gradient then
+		local points = {}
+		for index, item in ipairs(record.gradient) do
+			points[index] = ColorSequenceKeypoint.new(item.time, (item.slot and theme[item.slot]) or item.color)
+		end
+		if #points >= 2 then
+			object.Color = ColorSequence.new(points)
 		end
 	end
-	themeTargets = records
+end
+
+local function themeRegister(object)
+	if not object or themeByObject[object] then
+		return
+	end
+	if isThemeSwatch(object) then
+		return
+	end
+	local record = { object = object }
+	if object:IsA("GuiObject") then
+		record.bg = themeSlot(BG_SLOTS, object.BackgroundColor3)
+		if object:IsA("ScrollingFrame") then
+			record.scrollbar = themeSlot(BG_SLOTS, object.ScrollBarImageColor3)
+		end
+	end
+	if object:IsA("TextLabel") or object:IsA("TextButton") or object:IsA("TextBox") then
+		record.text = themeSlot(TEXT_SLOTS, object.TextColor3)
+	end
+	if object:IsA("TextBox") then
+		record.placeholder = themeSlot(TEXT_SLOTS, object.PlaceholderColor3)
+	end
+	if object:IsA("UIStroke") then
+		record.stroke = themeSlot(STROKE_SLOTS, object.Color)
+	end
+	if object:IsA("UIGradient") then
+		local points = {}
+		for index, point in ipairs(object.Color.Keypoints) do
+			points[index] = {
+				time = point.Time,
+				color = point.Value,
+				slot = themeSlot(GRADIENT_SLOTS, point.Value),
+			}
+		end
+		record.gradient = points
+	end
+	if record.bg or record.scrollbar or record.text or record.placeholder or record.stroke or record.gradient then
+		themeByObject[object] = record
+		if activeTheme then
+			paintRecord(record, activeTheme)
+		end
+	end
+end
+
+themeAttach = themeRegister
+
+local function collectThemeTargets()
+	for _, object in ipairs(main:GetDescendants()) do
+		themeRegister(object)
+	end
 end
 
 local FALLBACK_MARK = "75993378322319"
@@ -19274,29 +19458,9 @@ end
 
 local function applyTheme(key)
 	local theme = themeByName(key)
-	if themeTargets then
-		for _, record in ipairs(themeTargets) do
-			local object = record.object
-			if record.background then
-				object.BackgroundColor3 = remapColor(record.background, "background", theme)
-			end
-			if record.text then
-				object.TextColor3 = remapColor(record.text, "text", theme)
-			end
-			if record.placeholder then
-				object.PlaceholderColor3 = remapColor(record.placeholder, "text", theme)
-			end
-			if record.stroke then
-				object.Color = remapColor(record.stroke, "stroke", theme)
-			end
-			if record.gradient then
-				local points = {}
-				for index, point in ipairs(record.gradient.Keypoints) do
-					points[index] = ColorSequenceKeypoint.new(point.Time, remapColor(point.Value, "gradient", theme))
-				end
-				object.Color = ColorSequence.new(points)
-			end
-		end
+	activeTheme = theme
+	for _, record in pairs(themeByObject) do
+		paintRecord(record, theme)
 	end
 	PALETTE.panel = theme.panel
 	PALETTE.chrome = theme.chrome
@@ -19318,6 +19482,7 @@ local function applyTheme(key)
 	if paintMusic then
 		paintMusic(theme)
 	end
+	paintBackdrop(theme)
 	saveTheme(theme.key)
 end
 
